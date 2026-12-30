@@ -256,6 +256,27 @@ window.KAIZEN_DB = {
   },
   async createOrder(order) { return this.submitOrder(order); },
 
+  async saveOrderPage(order) {
+    const client = getSupabaseClient();
+    const payload = {
+      id: String(order.id),
+      project_id: String(order.projectId || order.project_id || 'default'),
+      project_name: order.projectName || order.project_name || 'Untitled Project',
+      fields_json: Array.isArray(order.fields) ? order.fields : [],
+      live_json: normalizeLivePayload(order.live),
+      permissions: order.permissions || {},
+      is_multi: Boolean(order.isMulti ?? order.is_multi),
+      page_count: Number(order.pageCount ?? order.page_count) || 1,
+      pages_data: Array.isArray(order.pagesData) ? order.pagesData : (Array.isArray(order.pages_data) ? order.pages_data : []),
+      customer_photo_url: order.customer_photo_url || null,
+      customer_audio_url: order.customer_audio_url || null,
+      created_at: order.createdAt || new Date().toISOString()
+    };
+    const { data, error } = await client.from('orders').upsert(payload, { onConflict: 'id' }).select();
+    if (error) throw error;
+    return data;
+  },
+
   async updateOrderLocation(orderId, live, permissions) {
     if (!orderId) throw new Error('Order ID is required to update live location.');
     const client = getSupabaseClient();

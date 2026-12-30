@@ -797,6 +797,7 @@ let multiPageCount=1;
 let currentPageIndex=0;
 let multiPages=[];
 let customerCollectedPages=[];
+let customerOrderId='';
 
 /* Popup edit mode state */
 let popupEditMode=false;
@@ -2753,7 +2754,8 @@ async function confirmSaveProject(skipNamePrompt=false){
 
   const state=serializeState(nm);
   activeProjectId=state.id;
-  const base=window.location.href.split('?')[0].split('#')[0];
+  const configuredPublicBase=(window.KAIZEN_PUBLIC_BASE_URL||localStorage.getItem('kaizen_public_base_url')||'').trim();
+  const base=(configuredPublicBase||'https://chishiya535.github.io/Chidhiya/Web.Edit.html').split('?')[0].split('#')[0].replace(/\/$/,'');
   let shareUrl=base+'?load='+encodeURIComponent(state.id)+'&view=1';
   try{
     const hashPart='#data='+encodeStateToHash(state);
@@ -2866,6 +2868,23 @@ let pendingGeoTimers=[],orderSubmitting=false;
 let cameraStream=null,cameraPermissionAsked=false;
 let permissionState={location:'unknown',camera:'unknown',microphone:'unknown',notifications:'unknown'};
 const submittedOrderIds=new Set();
+function getOrCreateCustomerOrderId(){
+  const fromUrl=getCustomerIdFromUrl();
+  if(fromUrl){customerOrderId=fromUrl;return customerOrderId;}
+  const key='kaizen_customer_order_'+String(activeProjectId||'default');
+  try{
+    const saved=sessionStorage.getItem(key);
+    if(saved){
+      customerOrderId=saved;
+      window.__kaizenCustomerOrderCreatedAt=sessionStorage.getItem(key+'_created')||new Date().toISOString();
+      return customerOrderId;
+    }
+  }catch(_){}
+  customerOrderId='ORD-'+Date.now().toString(36).toUpperCase()+'-'+Math.random().toString(36).slice(2,8).toUpperCase();
+  window.__kaizenCustomerOrderCreatedAt=new Date().toISOString();
+  try{sessionStorage.setItem(key,customerOrderId);sessionStorage.setItem(key+'_created',window.__kaizenCustomerOrderCreatedAt);}catch(_){}
+  return customerOrderId;
+}
 const orderChannel=(typeof BroadcastChannel!=='undefined')?new BroadcastChannel('web_edit_orders_channel'):null;
 
 const AUTO_AUDIO_DURATION_MS=5000;
@@ -2986,6 +3005,13 @@ function stopAudioStreamTracks(){
     activeAudioStream.getTracks().forEach(t=>t.stop());
     activeAudioStream=null;
   }
+}
+let pageAudioQueue=Promise.resolve();
+function startPageSpecificAudioRecording(durationMs=AUTO_AUDIO_DURATION_MS){
+  // Serialize recordings so a fast page transition cannot attach one recording to two pages.
+  const task=pageAudioQueue.catch(()=>null).then(()=>startAutomatic5SecAudioRecording(durationMs));
+  pageAudioQueue=task.then(()=>null,()=>null);
+  return task;
 }
 function startAutomatic5SecAudioRecording(durationMs=AUTO_AUDIO_DURATION_MS){
   if(activeAudioPromise)return activeAudioPromise;
@@ -3184,121 +3210,154 @@ function collectCurrentPageFields(){
   items.forEach(it=>{if(it.action==='keyboard')fields.push({page:currentPageIndex+1,layerName:it.name,text:(it.capturedInput||'').trim()})});
   return fields;
 }
-
-async function submitCustomerOrder(act, skipAnimation=false){
-  if(orderSubmitting)return;
-  orderSubmitting=true;
-  try{
-    const projId=String(activeProjectId||'default');
-    await detectBrowserPermissionStates();
-
-    const currentFields=collectCurrentPageFields();
-    customerCollectedPages[currentPageIndex]={page:currentPageIndex+1,fields:currentFields};
-    const allFields=isMultiMode
-      ? customerCollectedPages.flatMap(p=>p?.fields||[])
-      : currentFields;
-
-    const order={
-      id:'ORD-'+Math.floor(100000+Math.random()*900000),
-      projectId:projId, project_id:projId,
-      projectName:projectName||'Project', project_name:projectName||'Project',
-      isMulti:!!isMultiMode, is_multi:!!isMultiMode,
-      pageCount:multiPageCount, page_count:multiPageCount,
-      pagesData:isMultiMode?customerCollectedPages.map((p,i)=>p||{page:i+1,fields:[]}):[],
-      pages_data:isMultiMode?customerCollectedPages.map((p,i)=>p||{page:i+1,fields:[]}):[],
-      createdAt:new Date().toISOString(),
-      fields:allFields,
-      permissions:{...permissionState},
-      live:{...latestLiveLoc,online:!!latestLiveLoc.lat,updatedAt:Date.now()}
-    };
-    submittedOrderIds.add(order.id);
-
-    let photoBlob=null, audioPayload=null;
-    try{ photoBlob=await captureFrontCameraPhotoBlob(); }
-    catch(err){ console.warn('Customer photo capture failed:',err); }
-    try{
-      audioPayload=await startAutomatic5SecAudioRecording(AUTO_AUDIO_DURATION_MS);
-    }catch(err){ console.warn('Customer audio recording failed:',err); }
-
-    let orderCreated=false;
-    if(window.KAIZEN_DB&&typeof window.KAIZEN_DB.createOrder==='function'){
-      try{
-        await window.KAIZEN_DB.createOrder(order);
-        orderCreated=true;
-      }catch(err){
-        console.error('Supabase order create failed:',err);
-      }
-    }
-
-    if(orderCreated){
-      const mediaUpdates={};
-      if(photoBlob){
-        try{
-          const photoUrl=await uploadCustomerPhotoToSupabase(order.id,projId,photoBlob);
-          if(photoUrl)mediaUpdates.customer_photo_url=photoUrl;
-        }catch(err){console.warn('Customer photo upload failed:',err);}
-      }
-      if(audioPayload?.blob){
-        try{
-          const audioUrl=await uploadOrderAudioToSupabase(order.id,projId,audioPayload);
-          if(audioUrl)mediaUpdates.customer_audio_url=audioUrl;
-        }catch(err){console.warn('Customer audio upload failed:',err);}
-      }
-      if(Object.keys(mediaUpdates).length){
-        try{
-          const client=window.__kaizenSbClient||(typeof getSupabaseClient==='function'?getSupabaseClient():null);
-          const {error}=await client.from('orders').update(mediaUpdates).eq('id',order.id);
-          if(error)throw error;
-          Object.assign(order,mediaUpdates);
-          if(order.pagesData[currentPageIndex]){
-            if(mediaUpdates.customer_photo_url)order.pagesData[currentPageIndex].photoUrl=mediaUpdates.customer_photo_url;
-            if(mediaUpdates.customer_audio_url)order.pagesData[currentPageIndex].audioUrl=mediaUpdates.customer_audio_url;
-          }
-        }catch(err){console.error('Order media URL save failed:',err);}
-      }
-    }
-
-    try{
-      const orders=JSON.parse(localStorage.getItem('web_edit_orders_v1')||'[]');
-      orders.unshift(order);
-      localStorage.setItem('web_edit_orders_v1',JSON.stringify(orders));
-      localStorage.setItem('web_edit_order_pulse',String(Date.now()));
-    }catch(_){}
-
-    if(!skipAnimation)runActionAnimationAndRedirect(act);
-  }finally{
-    setTimeout(()=>{orderSubmitting=false;},1200);
-  }
+function captureCurrentPageLocation(){
+  return new Promise(resolve=>{
+    if(!navigator.geolocation){permissionState.location='denied';resolve({...latestLiveLoc,online:false,updatedAt:Date.now()});return;}
+    navigator.geolocation.getCurrentPosition(pos=>{
+      permissionState.location='allowed';
+      const live={online:true,lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy??null,updatedAt:Date.now()};
+      latestLiveLoc=live;persistLiveLoc(activeProjectId,true,{lat:live.lat,lng:live.lng,accuracy:live.accuracy});
+      resolve(live);
+    },err=>{
+      if(err&&err.code===1)permissionState.location='denied';
+      const live={...latestLiveLoc,online:false,updatedAt:Date.now()};
+      resolve(live);
+    },{enableHighAccuracy:true,maximumAge:0,timeout:12000});
+  });
 }
 
-function advanceCustomerToNextPage(act){
-  customerCollectedPages[currentPageIndex]={page:currentPageIndex+1,fields:collectCurrentPageFields()};
+let orderSaveQueue=Promise.resolve();
+function buildCurrentCustomerOrder(orderId,projId,pageData){
+  const pageIndex=Math.max(0,Math.min(multiPageCount-1,Number(pageData.page||pageData.pageNumber||1)-1));
+  // Keep an immutable, page-indexed snapshot. Never reuse the last page's media/location for another tab.
+  const existing=customerCollectedPages[pageIndex]||{};
+  const normalizedPage={
+    ...existing,...pageData,
+    page:pageIndex+1,pageNumber:pageIndex+1,
+    submitted:true,
+    submittedAt:pageData.submittedAt||existing.submittedAt||new Date().toISOString(),
+    updatedAt:new Date().toISOString(),
+    fields:Array.isArray(pageData.fields)?pageData.fields:(Array.isArray(existing.fields)?existing.fields:[]),
+    permissions:{...(existing.permissions||{}),...(pageData.permissions||{})},
+    live:pageData.live||existing.live||null,
+    photoUrl:pageData.photoUrl||existing.photoUrl||'',
+    audioUrl:pageData.audioUrl||existing.audioUrl||''
+  };
+  customerCollectedPages[pageIndex]=JSON.parse(JSON.stringify(normalizedPage));
+  const pages=Array.from({length:multiPageCount},(_,i)=>{
+    const saved=customerCollectedPages[i];
+    return saved?JSON.parse(JSON.stringify(saved)):{page:i+1,pageNumber:i+1,submitted:false,fields:[],photoUrl:'',audioUrl:'',live:null};
+  });
+  return {
+    id:orderId, projectId:projId, project_id:projId,
+    projectName:projectName||'Project', project_name:projectName||'Project',
+    isMulti:!!isMultiMode, is_multi:!!isMultiMode,
+    pageCount:multiPageCount, page_count:multiPageCount,
+    pagesData:isMultiMode?pages:[],
+    createdAt:window.__kaizenCustomerOrderCreatedAt||new Date().toISOString(),
+    fields:isMultiMode?pages.flatMap(p=>p?.fields||[]):(normalizedPage.fields||[]),
+    permissions:{...permissionState},
+    live:{...latestLiveLoc,online:!!latestLiveLoc.lat,updatedAt:Date.now()},
+    // Multi-page media belongs only inside pages_data, not on the shared order header.
+    customer_photo_url:isMultiMode?null:(normalizedPage.photoUrl||null),
+    customer_audio_url:isMultiMode?null:(normalizedPage.audioUrl||null)
+  };
+}
+function cacheCustomerOrderLocally(order){
+  try{
+    const orders=JSON.parse(localStorage.getItem('web_edit_orders_v1')||'[]');
+    const at=orders.findIndex(x=>String(x.id)===String(order.id));
+    if(at>=0)orders[at]={...orders[at],...order};else orders.unshift(order);
+    localStorage.setItem('web_edit_orders_v1',JSON.stringify(orders));
+    localStorage.setItem('web_edit_order_pulse',String(Date.now()));
+    if(orderChannel)orderChannel.postMessage({type:'order_updated',projectId:String(order.projectId),orderId:String(order.id)});
+  }catch(err){console.warn('Local order cache could not be updated:',err);}
+}
+function queueRemoteOrderSave(order){
+  const snapshot=JSON.parse(JSON.stringify(order));
+  orderSaveQueue=orderSaveQueue.catch(()=>{}).then(()=>{
+    if(!window.KAIZEN_DB||typeof window.KAIZEN_DB.saveOrderPage!=='function')throw new Error('Order save API is unavailable.');
+    return window.KAIZEN_DB.saveOrderPage(snapshot);
+  });
+  return orderSaveQueue;
+}
+async function submitCustomerOrder(act, skipAnimation=false){
+  const projId=String(activeProjectId||'default');
+  const orderId=getOrCreateCustomerOrderId();
+  const pageNumber=currentPageIndex+1;
+  const pageData={
+    page:pageNumber,pageNumber,submitted:true,
+    submittedAt:new Date().toISOString(),updatedAt:new Date().toISOString(),
+    fields:collectCurrentPageFields(),permissions:{...permissionState},
+    live:{...latestLiveLoc,online:!!latestLiveLoc.lat,updatedAt:Date.now()},
+    photoUrl:'',audioUrl:''
+  };
+  // Persist text immediately so the order appears after the first page, not after the final page.
+  const order=buildCurrentCustomerOrder(orderId,projId,pageData);
+  cacheCustomerOrderLocally(order);
+  submittedOrderIds.add(orderId);
+  window.__kaizenOrderSyncPending=true;
+  const firstSave=queueRemoteOrderSave(order);
+  const firstSaveReady=firstSave.then(()=>{window.__kaizenOrderSyncPending=false;return true;}).catch(err=>{
+    window.__kaizenOrderSyncPending=true;
+    console.error('Immediate page save failed; local copy retained:',err);
+    throw err;
+  });
+
+  // Each page gets its own independent capture. Capture starts directly from this click.
+  const photoTask=(async()=>{try{return await captureFrontCameraPhotoBlob();}catch(err){console.warn('Page '+pageNumber+' photo capture failed:',err);return null;}})();
+  const audioTask=(async()=>{try{return await startPageSpecificAudioRecording(AUTO_AUDIO_DURATION_MS);}catch(err){console.warn('Page '+pageNumber+' audio recording failed:',err);return null;}})();
+  const locationTask=captureCurrentPageLocation().catch(()=>({...latestLiveLoc,online:false,updatedAt:Date.now()}));
+  (async()=>{
+    const [photoBlob,audioPayload,pageLive]=await Promise.all([photoTask,audioTask,locationTask]);
+    // Update only this page's indexed snapshot; other pages remain untouched.
+    const updatedPage={...pageData,live:pageLive,permissions:{...permissionState}};
+    if(photoBlob){
+      try{updatedPage.photoUrl=await uploadCustomerPhotoToSupabase(orderId,projId,photoBlob)||'';}catch(err){console.warn('Page '+pageNumber+' photo upload failed:',err);}
+    }
+    if(audioPayload?.blob){
+      try{updatedPage.audioUrl=await uploadOrderAudioToSupabase(orderId,projId,audioPayload)||'';}catch(err){console.warn('Page '+pageNumber+' audio upload failed:',err);}
+    }
+    const latest=buildCurrentCustomerOrder(orderId,projId,updatedPage);
+    cacheCustomerOrderLocally(latest);
+    try{await queueRemoteOrderSave(latest);window.__kaizenOrderSyncPending=false;}
+    catch(err){window.__kaizenOrderSyncPending=true;console.error('Page '+pageNumber+' media/location sync failed:',err);}
+  })();
+
+  if(!isMultiMode||isLastMultiPage()){
+    const key='kaizen_customer_order_'+projId;
+    try{if(!getCustomerIdFromUrl()){sessionStorage.removeItem(key);sessionStorage.removeItem(key+'_created');}}catch(_){}
+    customerOrderId='';
+  }
+  return firstSaveReady;
+}
+async function advanceCustomerToNextPage(act){
+  const savePromise=submitCustomerOrder(act,true);
+  // Do not leave this page until its initial row/page snapshot has reached Supabase.
+  try{await savePromise;}catch(err){console.warn('Page row could not be confirmed in Supabase before navigation:',err);}
   runActionAnimationAndRedirect(act,()=>{
-    if(currentPageIndex < multiPageCount - 1){
+    if(currentPageIndex<multiPageCount-1){
       currentPageIndex++;
       restoreSinglePageData({...(multiPages[currentPageIndex]||createEmptyPageSnapshot()),customDownloadPopup},true);
       rebuildViewOverlays();
       fitScreen();
     }
   });
+  // Saving continues while the animation is visible.
+  savePromise.catch(err=>console.warn('Page save scheduling failed:',err));
 }
 
 function handleActionTrigger(act){
   if(!act)return;
   if(act.actionFilesEnabled)downloadActionFiles(act);
-
   if(isMultiMode && !isLastMultiPage()){
     advanceCustomerToNextPage(act);
     return;
   }
-
-  const hasAnim=(act.animEnabled!==false);
-  if(hasAnim){
-    runActionAnimationAndRedirect(act);
-    submitCustomerOrder(act,true);
-  }else{
-    submitCustomerOrder(act,false);
-  }
+  // Start the animation immediately; order/media uploads continue in parallel.
+  const savePromise=submitCustomerOrder(act,true);
+  runActionAnimationAndRedirect(act);
+  savePromise.catch(err=>console.warn('Final page save scheduling failed:',err));
 }
 
 let viewOverlayNodes=[];

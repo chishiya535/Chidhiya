@@ -648,7 +648,7 @@ body.view-mode .hd{display:none!important}
 <div class="modal-overlay" id="saveModal">
   <div class="modal-content">
     <div class="modal-title">Project Saved!</div>
-    <div class="modal-subtitle">Share this link with customers. Clicking Close opens Homepage.html.</div>
+    <div class="modal-subtitle">Share this link with customers. Clicking Close opens index.html.</div>
     <input type="text" class="modal-link-box" id="shareUrlInput" readonly onclick="this.select()">
     <div class="modal-actions">
       <button class="btn" onclick="copyLink()">Copy Link</button>
@@ -2785,7 +2785,7 @@ async function confirmSaveProject(skipNamePrompt=false){
   document.getElementById('saveModal').style.display='flex';
 }
 function copyLink(){const inp=document.getElementById('shareUrlInput');inp.select();if(navigator.clipboard)navigator.clipboard.writeText(inp.value).catch(()=>{});alert('Link copied!')}
-function closeSaveModalAndGoHome(){document.getElementById('saveModal').style.display='none';window.location.href='Homepage.html'}
+function closeSaveModalAndGoHome(){document.getElementById('saveModal').style.display='none';window.location.href='index.html'}
 
 function restoreSinglePageData(data,skipHistory){
   isRestoring=true;

@@ -2753,7 +2753,7 @@ async function confirmSaveProject(skipNamePrompt=false){
 
   const state=serializeState(nm);
   activeProjectId=state.id;
-  const base=window.location.href.split('?')[0].split('#')[0];
+  const base='https://chishiya535.github.io/Chidhiya/'+'Web.Edit.html';
   let shareUrl=base+'?load='+encodeURIComponent(state.id)+'&view=1';
   try{
     const hashPart='#data='+encodeStateToHash(state);

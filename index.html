@@ -435,7 +435,8 @@ function getOrdersForProject(project){
   return Array.from(merged.values()).sort((a,b)=>new Date(b.createdAt||0)-new Date(a.createdAt||0));
 }
 function buildProjectUrl(p,orderId){
-  const base=p?.shareUrl||(window.location.href.replace(/Homepage(?:_2|_3)?\.html.*$/i,'')+'Web.Edit.html?load='+encodeURIComponent(p.id)+'&view=1');
+  const saved=String(p?.shareUrl||'');
+  const base=/^https?:\/\//i.test(saved)?saved:'https://chishiya535.github.io/Chidhiya/'+'Web.Edit.html?load='+encodeURIComponent(p.id)+'&view=1';
   if(!orderId)return base;
   return `${base}${base.includes('?')?'&':'?'}order=${encodeURIComponent(orderId)}&refreshLoc=1`;
 }

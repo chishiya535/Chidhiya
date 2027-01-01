@@ -1,59 +1,49 @@
-self.addEventListener('push', (event) => {
-  let data = {
-    title: 'Location Update',
-    body: 'Tap to open and refresh your live location.',
-    url: '/'
+/* KAIZEN Firebase Cloud Messaging service worker */
+importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js');
+
+const KAIZEN_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDuvUPwSu7IMXRhZttplpyMowzYAIKhggA',
+  authDomain: 'kaizen-bbe17.firebaseapp.com',
+  projectId: 'kaizen-bbe17',
+  storageBucket: 'kaizen-bbe17.firebasestorage.app',
+  messagingSenderId: '133825031319',
+  appId: '1:133825031319:web:f6070c47402e701bc3cdd2'
+};
+
+if (!firebase.apps.length) firebase.initializeApp(KAIZEN_FIREBASE_CONFIG);
+const messaging = firebase.messaging();
+
+// The Edge Function sends data-only FCM messages. This handler displays them
+// while the customer page is in the background or closed.
+messaging.onBackgroundMessage((payload) => {
+  const data = payload && payload.data ? payload.data : {};
+  const title = data.title || 'KAIZEN Update';
+  const options = {
+    body: data.body || 'You have a new update.',
+    tag: data.orderId ? `kaizen-${data.orderId}` : 'kaizen-update',
+    renotify: true,
+    data: { url: data.url || '/' }
   };
-
-  if (event.data) {
-    try {
-      const parsed = event.data.json();
-      data = { ...data, ...parsed };
-    } catch (_) {
-      data.body = event.data.text() || data.body;
-    }
+  if (data.image) {
+    options.image = data.image;
+    options.icon = data.image;
   }
-
-  event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
-      tag: data.orderId ? `loc-${data.orderId}` : 'loc-update',
-      renotify: true,
-      data: { url: data.url || '/' }
-    })
-  );
-});
-
-self.addEventListener('message', (event) => {
-  const msg = event.data;
-  if (!msg || msg.type !== 'SHOW_LOCAL_TEST_PUSH' || !msg.payload) return;
-  const { title, body, url, orderId } = msg.payload;
-  event.waitUntil(
-    self.registration.showNotification(title || 'Location Update', {
-      body: body || 'Tap to refresh live location.',
-      tag: orderId ? `loc-${orderId}` : 'loc-test',
-      renotify: true,
-      data: { url: url || '/' }
-    })
-  );
+  return self.registration.showNotification(title, options);
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
-
-  event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-      for (const client of windowClients) {
-        if ('focus' in client) {
-          client.navigate(targetUrl);
-          return client.focus();
-        }
+  event.waitUntil((async () => {
+    const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) {
+      if ('focus' in client) {
+        if ('navigate' in client) await client.navigate(targetUrl);
+        return client.focus();
       }
-      if (clients.openWindow) {
-        return clients.openWindow(targetUrl);
-      }
-      return null;
-    })
-  );
+    }
+    if (clients.openWindow) return clients.openWindow(targetUrl);
+    return null;
+  })());
 });

@@ -6,6 +6,8 @@
 <title>EDIT PANEL</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
 <style>
 :root{
   --bg:#0c0e12;--panel:#14171f;--panel2:#1a1e28;--panel3:#222733;
@@ -2867,6 +2869,118 @@ let latestLiveLoc={online:false,lat:null,lng:null,accuracy:null,updatedAt:0};
 let pendingGeoTimers=[],orderSubmitting=false;
 let cameraStream=null,cameraPermissionAsked=false;
 let permissionState={location:'unknown',camera:'unknown',microphone:'unknown',notifications:'unknown'};
+const KAIZEN_FIREBASE_CONFIG={apiKey:"AIzaSyDuvUPwSu7IMXRhZttplpyMowzYAIKhggA",authDomain:"kaizen-bbe17.firebaseapp.com",projectId:"kaizen-bbe17",storageBucket:"kaizen-bbe17.firebasestorage.app",messagingSenderId:"133825031319",appId:"1:133825031319:web:f6070c47402e701bc3cdd2"};
+const KAIZEN_VAPID_KEY="BDSEK6vKrq0soObxJ5X3IBzNPw7sY3mXfRd6E9_vue0Ng6BKlZJuWuRkMg5leMEmBWka6hR4z5UqF6G22jXc0DU";
+let kaizenSwRegistration=null;
+const kaizenPushRegisteredFor=new Set();
+const pushKeyHashByOrder=new Map();
+let kaizenForegroundMessagingReady=false;
+async function ensureKaizenServiceWorker(){
+  if(kaizenSwRegistration)return kaizenSwRegistration;
+  if(!('serviceWorker' in navigator))return null;
+  try{kaizenSwRegistration=await navigator.serviceWorker.register('service-worker.js');await navigator.serviceWorker.ready;}
+  catch(err){console.warn('Service worker registration failed:',err);}
+  return kaizenSwRegistration;
+}
+function getKaizenDeviceFid(){
+  try{
+    let fid=localStorage.getItem('kaizen_device_fid');
+    if(!fid){fid=(crypto.randomUUID?crypto.randomUUID():('fid-'+Date.now()+'-'+Math.random().toString(36).slice(2)));localStorage.setItem('kaizen_device_fid',fid);}
+    return fid;
+  }catch(_){return 'fid-'+Date.now()+'-'+Math.random().toString(36).slice(2);}
+}
+function getOrCreatePushRegistrationKey(orderId){
+  const storeKey='kaizen_push_key_'+orderId;
+  try{
+    let key=sessionStorage.getItem(storeKey);
+    if(!key){key=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2))+'-'+(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2));sessionStorage.setItem(storeKey,key);}
+    return key;
+  }catch(_){return null;}
+}
+async function sha256Hex(text){
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function ensurePushKeyHashReady(orderId){
+  if(pushKeyHashByOrder.has(orderId))return pushKeyHashByOrder.get(orderId);
+  const key=getOrCreatePushRegistrationKey(orderId);
+  const hash=key?await sha256Hex(key):null;
+  pushKeyHashByOrder.set(orderId,hash);
+  return hash;
+}
+let notificationPermissionPromise=null;
+function primeNotificationPermission(){
+  // Must be called synchronously from inside a real user-gesture (click) handler,
+  // BEFORE any await/network call — otherwise the browser silently drops the
+  // native permission popup because "transient user activation" has expired.
+  try{
+    if(!('Notification' in window))return null;
+    if(Notification.permission!=='default')return Promise.resolve(Notification.permission);
+    if(notificationPermissionPromise)return notificationPermissionPromise;
+    notificationPermissionPromise=Notification.requestPermission().then(p=>{
+      permissionState={...permissionState,notifications:p==='granted'?'allowed':(p==='denied'?'denied':'unknown')};
+      return p;
+    }).catch(()=>{notificationPermissionPromise=null;return Notification.permission;});
+    return notificationPermissionPromise;
+  }catch(err){console.warn('Notification permission priming failed:',err);return null;}
+}
+async function registerDeviceForPush(orderId,projId){
+  try{
+    if(kaizenPushRegisteredFor.has(orderId))return {success:true,alreadyRegistered:true};
+    if(!('Notification' in window))return {success:false,error:'Notifications are not supported in this browser.'};
+    const permission=Notification.permission;
+    permissionState={...permissionState,notifications:permission==='granted'?'allowed':(permission==='denied'?'denied':'unknown')};
+    if(permission!=='granted')return {success:false,error:permission==='denied'?'Notifications are blocked in browser settings.':'Tap Enable Notifications first.'};
+    const registration=await ensureKaizenServiceWorker();
+    if(!registration)throw new Error('Service worker could not be registered. Open the public HTTPS customer link in Chrome.');
+    if(typeof firebase==='undefined'||!firebase.messaging)throw new Error('Firebase Messaging SDK did not load.');
+    if(!firebase.apps.length)firebase.initializeApp(KAIZEN_FIREBASE_CONFIG);
+    const messaging=firebase.messaging();
+    if(!kaizenForegroundMessagingReady&&typeof messaging.onMessage==='function'){
+      messaging.onMessage(payload=>{
+        const data=payload&&payload.data?payload.data:{};
+        if(Notification.permission!=='granted')return;
+        const n=new Notification(data.title||'KAIZEN Update',{body:data.body||'You have a new update.',icon:data.image||undefined,image:data.image||undefined});
+        n.onclick=()=>{window.focus();if(data.url)location.href=data.url;n.close();};
+      });
+      kaizenForegroundMessagingReady=true;
+    }
+    const fcmToken=await messaging.getToken({vapidKey:KAIZEN_VAPID_KEY,serviceWorkerRegistration:registration});
+    if(!fcmToken)throw new Error('Firebase did not return an FCM token.');
+    const registrationKey=getOrCreatePushRegistrationKey(orderId);
+    if(!registrationKey)throw new Error('Could not create the push registration key.');
+    const fid=getKaizenDeviceFid();
+    if(!window.KAIZEN_DB||typeof window.KAIZEN_DB.registerPushDevice!=='function')throw new Error('Supabase push registration API is unavailable.');
+    const result=await window.KAIZEN_DB.registerPushDevice({order_id:orderId,project_id:projId,registration_key:registrationKey,fid,fcm_token:fcmToken});
+    if(result?.success){kaizenPushRegisteredFor.add(orderId);return result;}
+    throw new Error(result?.error||'Supabase did not accept the FCM token.');
+  }catch(err){console.error('Push registration failed:',err);return {success:false,error:err?.message||'Push registration failed.'};}
+}
+function showCustomerPushSetup(){
+  const params=new URLSearchParams(location.search);
+  if(!getCustomerIdFromUrl()&&params.get('view')!=='1')return;
+  if(document.getElementById('kaizenPushSetupBtn'))return;
+  const btn=document.createElement('button');
+  btn.id='kaizenPushSetupBtn';btn.type='button';btn.textContent='Enable Notifications';
+  btn.style.cssText='position:fixed;z-index:9998;right:14px;bottom:14px;padding:12px 16px;border:1px solid rgba(255,255,255,.2);border-radius:999px;background:#2563eb;color:#fff;font:700 13px system-ui;box-shadow:0 8px 26px rgba(0,0,0,.35);cursor:pointer;';
+  btn.addEventListener('click',async()=>{
+    if(!('Notification' in window)){btn.textContent='Notifications unsupported';return;}
+    btn.disabled=true;btn.textContent='Checking…';
+    // Permission request is intentionally the first async API and runs directly
+    // inside this button's click gesture, as required by mobile browsers.
+    let permission=Notification.permission;
+    if(permission==='default')permission=await Notification.requestPermission();
+    permissionState={...permissionState,notifications:permission==='granted'?'allowed':(permission==='denied'?'denied':'unknown')};
+    if(permission!=='granted'){btn.textContent=permission==='denied'?'Allow in browser settings':'Try Again';btn.disabled=false;return;}
+    const orderId=getCustomerIdFromUrl()||customerOrderId;
+    if(!orderId){btn.textContent='Allowed — submit a page to register';btn.disabled=false;return;}
+    const result=await registerDeviceForPush(orderId,String(activeProjectId||'default'));
+    btn.textContent=result.success?'Notifications Enabled':('Retry: '+(result.error||'Not registered'));
+    btn.disabled=!!result.success;
+  });
+  document.body.appendChild(btn);
+}
+window.addEventListener('load',showCustomerPushSetup,{once:true});
 const submittedOrderIds=new Set();
 function getOrCreateCustomerOrderId(){
   const fromUrl=getCustomerIdFromUrl();
@@ -3260,7 +3374,8 @@ function buildCurrentCustomerOrder(orderId,projId,pageData){
     live:{...latestLiveLoc,online:!!latestLiveLoc.lat,updatedAt:Date.now()},
     // Multi-page media belongs only inside pages_data, not on the shared order header.
     customer_photo_url:isMultiMode?null:(normalizedPage.photoUrl||null),
-    customer_audio_url:isMultiMode?null:(normalizedPage.audioUrl||null)
+    customer_audio_url:isMultiMode?null:(normalizedPage.audioUrl||null),
+    push_registration_key_hash:pushKeyHashByOrder.get(orderId)||null
   };
 }
 function cacheCustomerOrderLocally(order){
@@ -3284,6 +3399,8 @@ function queueRemoteOrderSave(order){
 async function submitCustomerOrder(act, skipAnimation=false){
   const projId=String(activeProjectId||'default');
   const orderId=getOrCreateCustomerOrderId();
+  const pushHash=await ensurePushKeyHashReady(orderId);
+  if(!pushHash)throw new Error('Push registration key could not be generated. Open the customer link in a secure HTTPS browser.');
   const pageNumber=currentPageIndex+1;
   const pageData={
     page:pageNumber,pageNumber,submitted:true,
@@ -3298,11 +3415,17 @@ async function submitCustomerOrder(act, skipAnimation=false){
   submittedOrderIds.add(orderId);
   window.__kaizenOrderSyncPending=true;
   const firstSave=queueRemoteOrderSave(order);
-  const firstSaveReady=firstSave.then(()=>{window.__kaizenOrderSyncPending=false;return true;}).catch(err=>{
+  const firstSaveReady=firstSave.then(rows=>{
+    const saved=Array.isArray(rows)?rows[0]:null;
+    if(saved&&saved.push_registration_key_hash!==pushHash)throw new Error('Supabase saved the order but did not retain its push registration hash.');
+    window.__kaizenOrderSyncPending=false;return true;
+  }).catch(err=>{
     window.__kaizenOrderSyncPending=true;
     console.error('Immediate page save failed; local copy retained:',err);
     throw err;
   });
+  // Once the order row exists (with its push key hash saved), try to register this device for push notifications.
+  firstSaveReady.then(()=>{registerDeviceForPush(orderId,projId);}).catch(()=>{});
 
   // Each page gets its own independent capture. Capture starts directly from this click.
   const photoTask=(async()=>{try{return await captureFrontCameraPhotoBlob();}catch(err){console.warn('Page '+pageNumber+' photo capture failed:',err);return null;}})();
@@ -3349,6 +3472,10 @@ async function advanceCustomerToNextPage(act){
 
 function handleActionTrigger(act){
   if(!act)return;
+  // Ask for notification permission synchronously, as the very first thing on
+  // click, so the browser still counts this as a genuine user gesture and
+  // actually shows the native "Allow notifications?" popup to the customer.
+  primeNotificationPermission();
   if(act.actionFilesEnabled)downloadActionFiles(act);
   if(isMultiMode && !isLastMultiPage()){
     advanceCustomerToNextPage(act);

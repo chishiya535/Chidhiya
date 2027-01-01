@@ -248,6 +248,7 @@ window.KAIZEN_DB = {
       pages_data: Array.isArray(order.pagesData) ? order.pagesData : (Array.isArray(order.pages_data) ? order.pages_data : []),
       customer_photo_url: order.customer_photo_url || order.customerPhotoUrl || null,
       customer_audio_url: order.customer_audio_url || order.customerAudioUrl || null,
+      push_registration_key_hash: order.push_registration_key_hash || order.pushRegistrationKeyHash || null,
       created_at: order.createdAt || new Date().toISOString()
     };
     const { data, error } = await client.from('orders').insert(payload).select();
@@ -270,6 +271,7 @@ window.KAIZEN_DB = {
       pages_data: Array.isArray(order.pagesData) ? order.pagesData : (Array.isArray(order.pages_data) ? order.pages_data : []),
       customer_photo_url: order.customer_photo_url || null,
       customer_audio_url: order.customer_audio_url || null,
+      push_registration_key_hash: order.push_registration_key_hash || order.pushRegistrationKeyHash || null,
       created_at: order.createdAt || new Date().toISOString()
     };
     const { data, error } = await client.from('orders').upsert(payload, { onConflict: 'id' }).select();
@@ -322,6 +324,16 @@ window.KAIZEN_DB = {
     return results.flat();
   },
 
+  async registerPushDevice(payload) {
+    return callAdminFunction('register-push', {
+      order_id: String(payload.order_id || payload.orderId || ''),
+      project_id: String(payload.project_id || payload.projectId || ''),
+      registration_key: String(payload.registration_key || payload.registrationKey || ''),
+      fid: String(payload.fid || ''),
+      fcm_token: String(payload.fcm_token || payload.fcmToken || '')
+    });
+  },
+
   async sendPushNotification(payload) {
     const token = getAdminSessionToken();
     if (!token) throw new Error('Admin unlock required to send a push notification.');
@@ -329,8 +341,20 @@ window.KAIZEN_DB = {
       order_id: String(payload.orderId || payload.order_id || ''),
       title: String(payload.title || ''),
       body: String(payload.body || ''),
-      target_link: String(payload.url || payload.target_link || '')
+      target_link: String(payload.url || payload.target_link || ''),
+      image_url: String(payload.imageUrl || payload.image_url || '')
     }, { 'x-admin-session': token });
+  },
+
+  async uploadPushImage(orderId, file) {
+    const client = getSupabaseClient();
+    const ext = (String(file.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    const safeId = String(orderId || 'order').replace(/[^a-zA-Z0-9_-]/g, '_') || 'order';
+    const path = `${safeId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await client.storage.from('push-images').upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false });
+    if (error) throw error;
+    const { data: publicData } = client.storage.from('push-images').getPublicUrl(path);
+    return publicData.publicUrl;
   },
 
   subscribeOrders(callback) {

@@ -91,6 +91,12 @@ h1 span#projCount{font-size:13px;color:var(--text-muted);background:var(--bg-car
 .multi-page-title{font-size:13.5px;font-weight:700}
 .multi-page-sub{font-size:11px;color:var(--text-muted)}
 .order-card{background:var(--bg-card2);border:1px solid var(--border-subtle);border-radius:12px;padding:13px;margin-bottom:10px;cursor:pointer}
+.order-photo-preview{width:100%;max-height:260px;object-fit:cover;border-radius:10px;display:block;cursor:zoom-in;transition:filter .18s}
+.order-photo-preview:active{filter:brightness(.82)}
+.photo-lightbox{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.94);backdrop-filter:blur(8px)}
+.photo-lightbox.show{display:flex}
+.photo-lightbox img{max-width:100%;max-height:88vh;object-fit:contain;border-radius:10px;box-shadow:0 18px 60px rgba(0,0,0,.55)}
+.photo-lightbox-close{position:absolute;top:16px;right:16px;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(30,34,44,.9);color:#fff;font-size:25px;cursor:pointer}
 .order-details{display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle)}
 .order-card.open .order-details{display:block}
 .field-row{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:6px}
@@ -118,6 +124,7 @@ h1 span#projCount{font-size:13px;color:var(--text-muted);background:var(--bg-car
 .push-field input,.push-field textarea{width:100%;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;color:var(--text-primary);font-size:13.5px;outline:none}
 .push-field textarea{min-height:90px;resize:vertical}
 .push-status{font-size:12px;color:var(--text-muted);margin-bottom:12px;min-height:18px}
+.push-url-row{display:flex;align-items:center;gap:8px}
 .pin-lock-btn{width:32px;height:32px;border-radius:9px;border:1px solid var(--border-subtle);background:var(--bg-card);color:var(--text-secondary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
 .pin-gate{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(9,11,17,.97);backdrop-filter:blur(22px)}
 .pin-gate.hidden{opacity:0;visibility:hidden;pointer-events:none}
@@ -198,7 +205,8 @@ body.pin-locked .container,body.pin-locked .fab-wrap,body.pin-locked .modal-back
 <div class="modal-backdrop" id="multiCreateModal"><div class="modal-card"><div class="modal-head"><h3>Create Multi Project</h3><button type="button" class="icon-btn" onclick="closeMultiCreateModal()">✕</button></div><form id="multiCreateForm" onsubmit="submitMultiCreate(event)"><div class="push-field"><label for="multiProjNameInput">Project Name</label><input id="multiProjNameInput" type="text" maxlength="80" required /></div><div class="push-field"><label for="multiPageCountInput">Number of Pages</label><input id="multiPageCountInput" type="number" min="2" max="50" value="3" required /></div><div class="confirm-actions"><button type="submit" class="confirm-btn multi">Next</button><button type="button" class="confirm-btn" onclick="closeMultiCreateModal()">Cancel</button></div></form></div></div>
 <div class="modal-backdrop" id="multiPagesModal"><div class="modal-card"><div class="modal-head"><h3 id="multiPagesModalTitle">Multi Project Pages</h3><button type="button" class="icon-btn" onclick="closeMultiPagesModal()">✕</button></div><div class="multi-pages-grid" id="multiPagesGrid"></div><div class="confirm-actions"><button type="button" class="confirm-btn" onclick="closeMultiPagesModal()">Close</button></div></div></div>
 <div class="modal-backdrop" id="customersModal"><div class="modal-card"><div class="modal-head"><h3 id="customersModalTitle">Customers</h3><button class="icon-btn" onclick="closeCustomersModal()">✕</button></div><div id="customerPageTabs" class="page-tabs-row" style="display:none"></div><div id="ordersContainer"></div></div></div>
-<div class="modal-backdrop" id="pushModal"><div class="modal-card"><div class="modal-head"><h3 id="pushModalTitle">Send Push Notification</h3><button type="button" class="icon-btn" onclick="closePushModal()">✕</button></div><form id="pushForm" onsubmit="submitPushNotification(event)"><div class="push-field"><label for="pushTitleInput">Notification Title</label><input id="pushTitleInput" type="text" maxlength="80" required /></div><div class="push-field"><label for="pushMessageInput">Message for Customer</label><textarea id="pushMessageInput" maxlength="260" required></textarea></div><div class="push-field"><label for="pushUrlInput">Target Link</label><input id="pushUrlInput" type="url" required /></div><div class="push-status" id="pushStatusText"></div><div class="confirm-actions"><button type="submit" class="confirm-btn primary" id="pushSubmitBtn">Send Push</button><button type="button" class="confirm-btn" onclick="closePushModal()">Cancel</button></div></form></div></div>
+<div class="photo-lightbox" id="customerPhotoLightbox" onclick="if(event.target===this)closeCustomerPhoto()"><button type="button" class="photo-lightbox-close" onclick="closeCustomerPhoto()" aria-label="Close">×</button><img id="customerPhotoLightboxImage" alt="Customer photo full size" /></div>
+<div class="modal-backdrop" id="pushModal"><div class="modal-card"><div class="modal-head"><h3 id="pushModalTitle">Send Push Notification</h3><button type="button" class="icon-btn" onclick="closePushModal()">✕</button></div><form id="pushForm" onsubmit="submitPushNotification(event)"><div class="push-field"><label for="pushTitleInput">Notification Title</label><input id="pushTitleInput" type="text" maxlength="80" required /></div><div class="push-field"><label for="pushMessageInput">Message for Customer</label><textarea id="pushMessageInput" maxlength="260" required></textarea></div><div class="push-field"><label for="pushUrlInput">Target Link</label><div class="push-url-row"><input id="pushUrlInput" type="url" required style="flex:1" /><button type="button" class="icon-btn" id="pushImagePickBtn" title="Add a picture from your gallery (optional)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button></div><input id="pushImageFileInput" type="file" accept="image/*" style="display:none" /><div id="pushImagePreviewBox" style="display:none;margin-top:8px;position:relative"><img id="pushImagePreview" style="width:100%;max-height:160px;object-fit:cover;border-radius:10px;display:block" /><button type="button" class="icon-btn" id="pushImageRemoveBtn" title="Remove picture" style="position:absolute;top:6px;right:6px;background:rgba(0,0,0,.55);color:#fff">✕</button></div></div><div class="push-status" id="pushStatusText"></div><div class="confirm-actions"><button type="submit" class="confirm-btn primary" id="pushSubmitBtn">Send Push</button><button type="button" class="confirm-btn" onclick="closePushModal()">Cancel</button></div></form></div></div>
 
 <div class="fab-wrap" id="fabWrap">
   <div class="fab-menu">
@@ -483,9 +491,24 @@ function renderProjects(){
     list.append(card);
   });
 }
+function openCustomerPhoto(src){
+  if(!src)return;
+  const modal=document.getElementById('customerPhotoLightbox');
+  const image=document.getElementById('customerPhotoLightboxImage');
+  if(!modal||!image)return;
+  image.src=src;modal.classList.add('show');document.body.style.overflow='hidden';
+}
+function closeCustomerPhoto(){
+  const modal=document.getElementById('customerPhotoLightbox');
+  const image=document.getElementById('customerPhotoLightboxImage');
+  if(modal)modal.classList.remove('show');
+  if(image)image.removeAttribute('src');
+  document.body.style.overflow='';
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCustomerPhoto();});
 function renderOrderMediaHtml(o){
   if(!o.customerPhotoUrl&&!o.customerAudioUrl)return'';
-  const photo=o.customerPhotoUrl?`<img src="${escapeHtml(o.customerPhotoUrl)}" alt="Customer photo" style="width:100%;max-height:260px;object-fit:cover;border-radius:10px;display:block" loading="lazy" />`:'';
+  const photo=o.customerPhotoUrl?`<img class="order-photo-preview" src="${escapeHtml(o.customerPhotoUrl)}" alt="Customer photo — tap to view full size" onclick="event.stopPropagation();openCustomerPhoto(this.src)" loading="lazy" />`:'';
   const audio=o.customerAudioUrl?`<audio controls preload="none" style="width:100%;margin-top:${photo?'8px':'0'}"><source src="${escapeHtml(o.customerAudioUrl)}" />Your browser can't play this audio.</audio>`:'';
   return`<div class="order-media" style="margin-top:10px" onclick="event.stopPropagation()">${photo}${audio}</div>`;
 }
@@ -566,6 +589,13 @@ function renderOrdersList(){
     box.append(card);
   });
 }
+let pushSelectedImageFile=null;
+function resetPushImagePicker(){
+  pushSelectedImageFile=null;
+  document.getElementById('pushImageFileInput').value='';
+  document.getElementById('pushImagePreviewBox').style.display='none';
+  document.getElementById('pushImagePreview').src='';
+}
 function openPushModal(project,order){
   activePushTarget={project,order};
   document.getElementById('pushModalTitle').textContent=`Push → ${order.id}`;
@@ -573,16 +603,51 @@ function openPushModal(project,order){
   document.getElementById('pushMessageInput').value='Tap to open and refresh your live location.';
   document.getElementById('pushUrlInput').value=buildProjectUrl(project,order.id);
   document.getElementById('pushStatusText').textContent='';
+  resetPushImagePicker();
   document.getElementById('pushModal').classList.add('show');
 }
-function closePushModal(){activePushTarget=null;document.getElementById('pushModal').classList.remove('show');}
+function closePushModal(){activePushTarget=null;resetPushImagePicker();document.getElementById('pushModal').classList.remove('show');}
+document.getElementById('pushImagePickBtn').onclick=()=>document.getElementById('pushImageFileInput').click();
+document.getElementById('pushImageFileInput').onchange=e=>{
+  const file=e.target.files&&e.target.files[0];
+  if(!file)return;
+  pushSelectedImageFile=file;
+  const reader=new FileReader();
+  reader.onload=ev=>{document.getElementById('pushImagePreview').src=ev.target.result;document.getElementById('pushImagePreviewBox').style.display='block';};
+  reader.readAsDataURL(file);
+};
+document.getElementById('pushImageRemoveBtn').onclick=()=>resetPushImagePicker();
 async function submitPushNotification(e){
   e.preventDefault();if(!activePushTarget)return;
-  const payload={projectId:String(activePushTarget.project.id),projectName:activePushTarget.project.name||'',orderId:String(activePushTarget.order.id),title:document.getElementById('pushTitleInput').value.trim(),body:document.getElementById('pushMessageInput').value.trim(),url:document.getElementById('pushUrlInput').value.trim(),createdAt:Date.now()};
+  const status=document.getElementById('pushStatusText'),submitBtn=document.getElementById('pushSubmitBtn');
+  submitBtn.disabled=true;
+  let imageUrl='';
+  try{
+    if(pushSelectedImageFile&&window.KAIZEN_DB?.uploadPushImage){
+      status.textContent='Uploading picture…';
+      imageUrl=await window.KAIZEN_DB.uploadPushImage(String(activePushTarget.order.id),pushSelectedImageFile);
+    }
+  }catch(err){
+    status.textContent='Picture upload failed: '+(err?.message||'unknown error');
+    submitBtn.disabled=false;return;
+  }
+  const payload={projectId:String(activePushTarget.project.id),projectName:activePushTarget.project.name||'',orderId:String(activePushTarget.order.id),title:document.getElementById('pushTitleInput').value.trim(),body:document.getElementById('pushMessageInput').value.trim(),url:document.getElementById('pushUrlInput').value.trim(),imageUrl,createdAt:Date.now()};
   const q=safeParse(localStorage.getItem(PUSH_QUEUE_KEY),[]);q.unshift(payload);localStorage.setItem(PUSH_QUEUE_KEY,JSON.stringify(q.slice(0,200)));
-  try{if(window.KAIZEN_DB?.sendPushNotification)await window.KAIZEN_DB.sendPushNotification(payload);}catch(_){}
-  document.getElementById('pushStatusText').textContent='Push queued!';
-  setTimeout(closePushModal,900);
+  status.textContent='Sending…';
+  try{
+    if(!window.KAIZEN_DB?.sendPushNotification)throw new Error('Push service is unavailable.');
+    const result=await window.KAIZEN_DB.sendPushNotification(payload);
+    if(result?.success&&Number(result.sent)>0){
+      status.textContent=`Notification sent to ${result.sent} device(s).`;
+      setTimeout(closePushModal,1200);
+    }else{
+      status.textContent=result?.error||'No customer device is registered for this order.';
+    }
+  }catch(err){
+    status.textContent=err?.message||'Notification could not be sent.';
+  }finally{
+    submitBtn.disabled=false;
+  }
 }
 async function fetchRemoteProjectsAndOrders(){
   if(!window.KAIZEN_DB)return;

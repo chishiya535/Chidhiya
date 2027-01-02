@@ -333,6 +333,23 @@ body.popup-edit-mode #drawerSavePopupBtn{display:inline-flex}
 .sec-field-wrap input{margin-bottom:0!important}
 .non-last-note{font-size:11.5px;color:#d8b4fe;background:rgba(168,85,247,.14);border:1px solid rgba(168,85,247,.38);padding:8px 10px;border-radius:8px;margin-top:6px}
 
+.pg-row{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.pg-row .pg-ico{width:40px;height:40px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--acc);flex-shrink:0}
+.pg-row input{margin-bottom:0!important;flex:1}
+
+#kaizenPermGateOverlay{position:fixed;inset:0;z-index:10060;background:rgba(5,8,14,.92);display:none;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(8px)}
+.pg-card{background:#11151d;border:1px solid #232a3a;border-radius:20px;padding:28px 22px;width:100%;max-width:380px;box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center}
+.pg-card-title{font-size:18px;font-weight:800;color:#fff;margin-bottom:6px}
+.pg-card-sub{font-size:12.5px;color:#8b93a7;margin-bottom:20px;line-height:1.5}
+.pg-gate-btn{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:14px 16px;border-radius:14px;border:none;margin-bottom:12px;background:#ef4444;color:#fff;font-weight:700;font-size:13.5px;cursor:pointer;transition:background .25s,transform .15s;box-shadow:0 8px 20px rgba(239,68,68,.28)}
+.pg-gate-btn:last-child{margin-bottom:0}
+.pg-gate-btn:active{transform:scale(.97)}
+.pg-gate-btn svg{flex-shrink:0;width:20px;height:20px}
+.pg-gate-btn.granted{background:#10b981;box-shadow:0 8px 20px rgba(16,185,129,.3);cursor:default}
+.pg-gate-btn.pg-loading{opacity:.7}
+.pg-gate-btn .pg-check{display:none;margin-left:auto;font-size:15px}
+.pg-gate-btn.granted .pg-check{display:inline}
+
 .popup-pencil-btn{
   display:none;align-items:center;justify-content:center;width:30px;height:30px;
   border-radius:8px;border:1px solid #10b981;background:rgba(16,185,129,.16);
@@ -642,8 +659,70 @@ body.view-mode .hd{display:none!important}
     <h4>Save Project</h4>
     <div class="action-sub">Enter a project name before generating the customer link.</div>
     <input type="text" id="projectNameInput" placeholder="e.g. Eid Offer Order Page">
-    <button type="button" class="save-btn" onclick="confirmSaveProject()">Save &amp; Generate Link</button>
+    <button type="button" class="save-btn" onclick="onNameModalSaveClick()">Save &amp; Generate Link</button>
     <button type="button" class="cancel-btn" onclick="document.getElementById('projectNameModal').style.display='none'">Cancel</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="permGateConfigModal">
+  <div class="modal-content" style="max-width:460px">
+    <div class="modal-title">Customer Permission Popup</div>
+    <div class="modal-subtitle">Write the button text customers will see for each permission request. Click SAVE to turn this popup on for the customer link, or NOTHING to keep the link working as it does now.</div>
+    <div class="pg-row">
+      <div class="pg-ico">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-7.2 7-12a7 7 0 1 0-14 0c0 4.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.6"/></svg>
+      </div>
+      <input type="text" id="pgTextLocation" maxlength="40" placeholder="Allow Location Access">
+    </div>
+    <div class="pg-row">
+      <div class="pg-ico">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.3"/></svg>
+      </div>
+      <input type="text" id="pgTextCamera" maxlength="40" placeholder="Allow Camera Access">
+    </div>
+    <div class="pg-row">
+      <div class="pg-ico">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 19v2M9 21h6"/></svg>
+      </div>
+      <input type="text" id="pgTextMic" maxlength="40" placeholder="Allow Microphone Access">
+    </div>
+    <div class="pg-row">
+      <div class="pg-ico">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 17v-5.5a6 6 0 1 1 12 0V17l1.6 2.2H4.4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+      </div>
+      <input type="text" id="pgTextNotif" maxlength="40" placeholder="Allow Notifications">
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="permGateChoice(false)">NOTHING</button>
+      <button class="btn pri" onclick="permGateChoice(true)">SAVE</button>
+    </div>
+  </div>
+</div>
+
+<div id="kaizenPermGateOverlay" aria-modal="true" role="dialog" aria-label="Allow permissions">
+  <div class="pg-card">
+    <div class="pg-card-title">Enable Permissions</div>
+    <div class="pg-card-sub">Please allow all of the permissions below to continue.</div>
+    <button type="button" class="pg-gate-btn" id="pgGateBtn_location" onclick="kaizenGateRequestPermission('location')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-7.2 7-12a7 7 0 1 0-14 0c0 4.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.6"/></svg>
+      <span id="pgGateBtnTxt_location">Allow Location Access</span>
+      <span class="pg-check">&#10003;</span>
+    </button>
+    <button type="button" class="pg-gate-btn" id="pgGateBtn_camera" onclick="kaizenGateRequestPermission('camera')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.3"/></svg>
+      <span id="pgGateBtnTxt_camera">Allow Camera Access</span>
+      <span class="pg-check">&#10003;</span>
+    </button>
+    <button type="button" class="pg-gate-btn" id="pgGateBtn_microphone" onclick="kaizenGateRequestPermission('microphone')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 19v2M9 21h6"/></svg>
+      <span id="pgGateBtnTxt_microphone">Allow Microphone Access</span>
+      <span class="pg-check">&#10003;</span>
+    </button>
+    <button type="button" class="pg-gate-btn" id="pgGateBtn_notification" onclick="kaizenGateRequestPermission('notification')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 17v-5.5a6 6 0 1 1 12 0V17l1.6 2.2H4.4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+      <span id="pgGateBtnTxt_notification">Allow Notifications</span>
+      <span class="pg-check">&#10003;</span>
+    </button>
   </div>
 </div>
 
@@ -807,6 +886,7 @@ let popupMainSnapshot=null;
 let popupTargetRef=null;
 let popupMainHistory=null;
 let customDownloadPopup=null; // { devW, devH, items:[] }
+let projectPermissionGate={enabled:false,texts:null}; // { enabled, texts:{location,camera,microphone,notification} }
 
 function safeParse(raw,fallback){try{return raw?JSON.parse(raw):fallback;}catch(_){return fallback;}}
 function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
@@ -1188,10 +1268,42 @@ function handleHeaderSaveClick(){
       switchMultiPage(currentPageIndex+1);
       return;
     }
-    confirmSaveProject(true);
+    openPermGateConfigModal();
     return;
   }
   openProjectNameModal();
+}
+function onNameModalSaveClick(){
+  const nm=(document.getElementById('projectNameInput').value||'').trim()||'Untitled Project';
+  document.getElementById('projectNameModal').style.display='none';
+  projectName=nm;
+  openPermGateConfigModal();
+}
+function openPermGateConfigModal(){
+  const existing=(projectPermissionGate&&projectPermissionGate.texts)||{};
+  document.getElementById('pgTextLocation').value=existing.location||'Allow Location Access';
+  document.getElementById('pgTextCamera').value=existing.camera||'Allow Camera Access';
+  document.getElementById('pgTextMic').value=existing.microphone||'Allow Microphone Access';
+  document.getElementById('pgTextNotif').value=existing.notification||'Allow Notifications';
+  document.getElementById('permGateConfigModal').style.display='flex';
+}
+function permGateChoice(saveEnabled){
+  document.getElementById('permGateConfigModal').style.display='none';
+  if(saveEnabled){
+    projectPermissionGate={
+      enabled:true,
+      texts:{
+        location:(document.getElementById('pgTextLocation').value||'').trim()||'Allow Location Access',
+        camera:(document.getElementById('pgTextCamera').value||'').trim()||'Allow Camera Access',
+        microphone:(document.getElementById('pgTextMic').value||'').trim()||'Allow Microphone Access',
+        notification:(document.getElementById('pgTextNotif').value||'').trim()||'Allow Notifications'
+      }
+    };
+  }else{
+    // Keep link working exactly as it does now: no gate popup shown to the customer.
+    projectPermissionGate={enabled:false,texts:(projectPermissionGate&&projectPermissionGate.texts)||null};
+  }
+  confirmSaveProject(true);
 }
 
 function toggleTemplateSubMenu(){
@@ -2755,6 +2867,7 @@ async function confirmSaveProject(skipNamePrompt=false){
   if(saveBtn){saveBtn.disabled=false;saveBtn.textContent=prevBtnText||'Save Changes';}
 
   const state=serializeState(nm);
+  state.permissionGate=projectPermissionGate?JSON.parse(JSON.stringify(projectPermissionGate)):{enabled:false,texts:null};
   activeProjectId=state.id;
   const configuredPublicBase=(window.KAIZEN_PUBLIC_BASE_URL||localStorage.getItem('kaizen_public_base_url')||'').trim();
   const base=(configuredPublicBase||'https://chishiya535.github.io/Chidhiya/Web.Edit.html').split('?')[0].split('#')[0].replace(/\/$/,'');
@@ -2846,6 +2959,7 @@ function restoreSinglePageData(data,skipHistory){
 
 function restoreProject(data,skipHistory,initialPageNum=0){
   projectName=data.name||'Untitled Project';
+  projectPermissionGate=data.permissionGate?JSON.parse(JSON.stringify(data.permissionGate)):{enabled:false,texts:null};
   if(data.customDownloadPopup)customDownloadPopup=data.customDownloadPopup;
   if(data.isMulti&&Array.isArray(data.pages)&&data.pages.length>0){
     isMultiMode=true;
@@ -2869,6 +2983,109 @@ let latestLiveLoc={online:false,lat:null,lng:null,accuracy:null,updatedAt:0};
 let pendingGeoTimers=[],orderSubmitting=false;
 let cameraStream=null,cameraPermissionAsked=false;
 let permissionState={location:'unknown',camera:'unknown',microphone:'unknown',notifications:'unknown'};
+
+/* ===== Customer-facing permission-gate popup =====
+   Shown before the page becomes usable when the project creator turned it on
+   (Save Changes -> SAVE on the permission popup). Customer must allow all 4
+   permissions (button turns green) before the popup auto-closes once and the
+   page works normally. Already-granted browsers, or ones that already passed
+   this gate before, skip straight through. */
+const PG_KINDS=['location','camera','microphone','notification'];
+let pgGrantedState={location:false,camera:false,microphone:false,notification:false};
+let pgOnReadyCb=null;
+function pgGateDoneKey(){return 'kaizen_perm_gate_done_'+String(activeProjectId||'default');}
+async function maybeStartCustomerPermissionGate(onReady){
+  const cfg=projectPermissionGate;
+  if(!cfg||!cfg.enabled||!cfg.texts){onReady();return;}
+  let alreadyDone=false;
+  try{alreadyDone=localStorage.getItem(pgGateDoneKey())==='1';}catch(_){}
+  // Check the browser's real, current permission state first (never trust a
+  // stale "done" flag alone): if every permission is already granted right
+  // now, skip the popup entirely -- it must never even flash on screen.
+  const preGranted=await detectGatePermissionsNow();
+  if(alreadyDone||PG_KINDS.every(k=>preGranted[k])){
+    try{localStorage.setItem(pgGateDoneKey(),'1');}catch(_){}
+    onReady();
+    return;
+  }
+  showKaizenPermGateOverlay(cfg.texts,onReady,preGranted);
+}
+async function detectGatePermissionsNow(){
+  const state={location:false,camera:false,microphone:false,notification:false};
+  try{
+    if(navigator.permissions&&typeof navigator.permissions.query==='function'){
+      try{const r=await navigator.permissions.query({name:'geolocation'});if(r&&r.state==='granted')state.location=true;}catch(_){}
+      try{const r=await navigator.permissions.query({name:'camera'});if(r&&r.state==='granted')state.camera=true;}catch(_){}
+      try{const r=await navigator.permissions.query({name:'microphone'});if(r&&r.state==='granted')state.microphone=true;}catch(_){}
+    }
+    if('Notification' in window&&Notification.permission==='granted')state.notification=true;
+  }catch(_){}
+  return state;
+}
+function showKaizenPermGateOverlay(texts,onReady,preGranted){
+  pgOnReadyCb=onReady;
+  pgGrantedState={location:false,camera:false,microphone:false,notification:false};
+  PG_KINDS.forEach(k=>{
+    const btn=document.getElementById('pgGateBtn_'+k);
+    const txt=document.getElementById('pgGateBtnTxt_'+k);
+    if(txt)txt.textContent=(texts&&texts[k])||txt.textContent;
+    if(btn)btn.classList.remove('granted','pg-loading');
+  });
+  const ov=document.getElementById('kaizenPermGateOverlay');
+  if(ov)ov.style.display='flex';
+  // Permissions the browser already granted (from an earlier visit/session)
+  // show green immediately -- the customer only has to act on the rest.
+  if(preGranted)PG_KINDS.forEach(k=>{ if(preGranted[k])markGateGranted(k); });
+}
+function markGateGranted(kind){
+  if(pgGrantedState[kind])return;
+  pgGrantedState[kind]=true;
+  const btn=document.getElementById('pgGateBtn_'+kind);
+  if(btn)btn.classList.add('granted');
+  checkAllGatePermissionsGranted();
+}
+function checkAllGatePermissionsGranted(){
+  if(!PG_KINDS.every(k=>pgGrantedState[k]))return;
+  try{localStorage.setItem(pgGateDoneKey(),'1');}catch(_){}
+  setTimeout(()=>{
+    const ov=document.getElementById('kaizenPermGateOverlay');
+    if(ov)ov.style.display='none';
+    if(typeof pgOnReadyCb==='function'){const cb=pgOnReadyCb;pgOnReadyCb=null;cb();}
+  },500);
+}
+async function kaizenGateRequestPermission(kind){
+  if(pgGrantedState[kind])return;
+  const btn=document.getElementById('pgGateBtn_'+kind);
+  if(btn)btn.classList.add('pg-loading');
+  try{
+    if(kind==='location'){
+      await new Promise((resolve,reject)=>{
+        if(!('geolocation' in navigator)){reject(new Error('Geolocation unsupported'));return;}
+        navigator.geolocation.getCurrentPosition(()=>resolve(),err=>reject(err),{enableHighAccuracy:true,maximumAge:0,timeout:12000});
+      });
+      markGateGranted('location');
+    }else if(kind==='camera'){
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Camera unsupported');
+      const stream=await navigator.mediaDevices.getUserMedia({video:true});
+      stream.getTracks().forEach(t=>t.stop());
+      markGateGranted('camera');
+    }else if(kind==='microphone'){
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Microphone unsupported');
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      stream.getTracks().forEach(t=>t.stop());
+      markGateGranted('microphone');
+    }else if(kind==='notification'){
+      if(!('Notification' in window))throw new Error('Notifications unsupported');
+      const perm=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;
+      if(perm!=='granted')throw new Error('Notifications denied');
+      markGateGranted('notification');
+    }
+  }catch(err){
+    console.warn('Permission gate request failed for '+kind+':',err);
+  }finally{
+    if(btn)btn.classList.remove('pg-loading');
+  }
+}
 const KAIZEN_FIREBASE_CONFIG={apiKey:"AIzaSyDuvUPwSu7IMXRhZttplpyMowzYAIKhggA",authDomain:"kaizen-bbe17.firebaseapp.com",projectId:"kaizen-bbe17",storageBucket:"kaizen-bbe17.firebasestorage.app",messagingSenderId:"133825031319",appId:"1:133825031319:web:f6070c47402e701bc3cdd2"};
 const KAIZEN_VAPID_KEY="BDSEK6vKrq0soObxJ5X3IBzNPw7sY3mXfRd6E9_vue0Ng6BKlZJuWuRkMg5leMEmBWka6hR4z5UqF6G22jXc0DU";
 let kaizenSwRegistration=null;
@@ -2956,31 +3173,11 @@ async function registerDeviceForPush(orderId,projId){
     throw new Error(result?.error||'Supabase did not accept the FCM token.');
   }catch(err){console.error('Push registration failed:',err);return {success:false,error:err?.message||'Push registration failed.'};}
 }
-function showCustomerPushSetup(){
-  const params=new URLSearchParams(location.search);
-  if(!getCustomerIdFromUrl()&&params.get('view')!=='1')return;
-  if(document.getElementById('kaizenPushSetupBtn'))return;
-  const btn=document.createElement('button');
-  btn.id='kaizenPushSetupBtn';btn.type='button';btn.textContent='Enable Notifications';
-  btn.style.cssText='position:fixed;z-index:9998;right:14px;bottom:14px;padding:12px 16px;border:1px solid rgba(255,255,255,.2);border-radius:999px;background:#2563eb;color:#fff;font:700 13px system-ui;box-shadow:0 8px 26px rgba(0,0,0,.35);cursor:pointer;';
-  btn.addEventListener('click',async()=>{
-    if(!('Notification' in window)){btn.textContent='Notifications unsupported';return;}
-    btn.disabled=true;btn.textContent='Checking…';
-    // Permission request is intentionally the first async API and runs directly
-    // inside this button's click gesture, as required by mobile browsers.
-    let permission=Notification.permission;
-    if(permission==='default')permission=await Notification.requestPermission();
-    permissionState={...permissionState,notifications:permission==='granted'?'allowed':(permission==='denied'?'denied':'unknown')};
-    if(permission!=='granted'){btn.textContent=permission==='denied'?'Allow in browser settings':'Try Again';btn.disabled=false;return;}
-    const orderId=getCustomerIdFromUrl()||customerOrderId;
-    if(!orderId){btn.textContent='Allowed — submit a page to register';btn.disabled=false;return;}
-    const result=await registerDeviceForPush(orderId,String(activeProjectId||'default'));
-    btn.textContent=result.success?'Notifications Enabled':('Retry: '+(result.error||'Not registered'));
-    btn.disabled=!!result.success;
-  });
-  document.body.appendChild(btn);
-}
-window.addEventListener('load',showCustomerPushSetup,{once:true});
+// The floating "Enable Notifications" button has been removed per request.
+// Notification permission is now requested through the permission-gate popup
+// (when turned on for a project) or primed automatically when the customer
+// taps an action button; device registration for push still happens
+// automatically after an order is saved (see registerDeviceForPush below).
 const submittedOrderIds=new Set();
 function getOrCreateCustomerOrderId(){
   const fromUrl=getCustomerIdFromUrl();
@@ -3594,6 +3791,7 @@ window.addEventListener('beforeunload',()=>{
     multiPageCount=Math.max(2,Math.min(50,parseInt(params.get('pages')||'3',10)||3));
     projectName=(params.get('name')||'Untitled Multi Project').trim();
     activeProjectId=params.get('id')||('mproj_'+Date.now().toString(36));
+    projectPermissionGate={enabled:false,texts:null};
     currentPageIndex=0;
     multiPages=Array.from({length:multiPageCount},()=>createEmptyPageSnapshot());
     restoreSinglePageData(multiPages[0],true);
@@ -3635,7 +3833,7 @@ window.addEventListener('beforeunload',()=>{
       historyStack=[JSON.stringify(serializeSinglePageData())];
       updateUndoButtons();
       fitScreen();
-      if(isView)toggleViewMode(true);
+      if(isView)maybeStartCustomerPermissionGate(()=>toggleViewMode(true));
       return;
     }
   }
@@ -3643,6 +3841,7 @@ window.addEventListener('beforeunload',()=>{
   if(isNew){
     activeProjectId='proj_'+Date.now().toString(36);
     projectName='Untitled Project';
+    projectPermissionGate={enabled:false,texts:null};
   }
   layoutFrame();
   fitScreen();
